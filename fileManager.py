@@ -1,110 +1,110 @@
 import os
-import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog
+import shutil
+import pandas as pd
+import matplotlib.pyplot as plt
 
-#Main Window
-root = tk.Tk()
-root.title("File Manager")
-root.geometry("700x400")
+# Scan Directory and Collect Data
+def scan_directory(path):
+    data = []
 
-current_path = tk.StringVar()
-current_path.set(os.getcwd())
+    for root, dirs, files in os.walk(path):
+        for file in files:
+            file_path = os.path.join(root, file)
+            size = os.path.getsize(file_path)
+            ext = os.path.splitext(file)[1] or "NO_EXT"
 
-# Listbox with scrollbar
-frame = tk.Frame(root)
-frame.pack(fill=tk.BOTH, expand=True)
+            data.append({
+                "File Name": file,
+                "Extension": ext,
+                "Size (KB)": round(size / 1024, 2),
+                "Path": file_path
+            })
 
-scrollbar = tk.Scrollbar(frame)
-scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+    return pd.DataFrame(data)
 
-listbox = tk.Listbox(frame, font=("Arial", 12), yscrollcommand=scrollbar.set)
-listbox.pack(fill=tk.BOTH, expand=True)
+# Show Data Summary
+def show_summary(df):
+    print("\n📊 File Summary")
+    print("----------------")
+    print("Total files:", len(df))
+    print("Total size (MB):", round(df["Size (KB)"].sum() / 1024, 2))
 
-scrollbar.config(command=listbox.yview)
+    print("\nTop 5 Largest Files:")
+    print(df.sort_values("Size (KB)", ascending=False).head())
 
-# Functions
-def update_listbox(path):
-    listbox.delete(0, tk.END)
-    try:
-        for item in os.listdir(path):
-            listbox.insert(tk.END, item)
-    except PermissionError:
-        messagebox.showerror("Error", "Permission Denied")
+# File Type Analysis
+def file_type_analysis(df):
+    print("\n📁 File Type Count:")
+    print(df["Extension"].value_counts())
 
-def browse_folder():
-    folder = filedialog.askdirectory()
-    if folder:
-        current_path.set(folder)
-        update_listbox(folder)
+# Plot File Distribution
+def plot_file_types(df):
+    df["Extension"].value_counts().plot(kind="bar")
+    plt.title("File Type Distribution")
+    plt.xlabel("Extension")
+    plt.ylabel("Count")
+    plt.tight_layout()
+    plt.show()
 
-def open_item():
-    selected = listbox.curselection()
-    if not selected:
-        return
-    item = listbox.get(selected)
-    path = os.path.join(current_path.get(), item)
+# Organize Files by Extension
+def organize_files(path, df):
+    for _, row in df.iterrows():
+        ext = row["Extension"].replace(".", "")
+        dest_dir = os.path.join(path, ext)
 
-    if os.path.isdir(path):
-        current_path.set(path)
-        update_listbox(path)
-    else:
-        os.startfile(path)
-
-def delete_item():
-    selected = listbox.curselection()
-    if not selected:
-        return
-    item = listbox.get(selected)
-    path = os.path.join(current_path.get(), item)
-
-    confirm = messagebox.askyesno("Confirm Delete", f"Delete '{item}'?")
-    if confirm:
+        os.makedirs(dest_dir, exist_ok=True)
         try:
-            if os.path.isfile(path):
-                os.remove(path)
-            else:
-                os.rmdir(path)
-            update_listbox(current_path.get())
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
+            shutil.move(row["Path"], dest_dir)
+        except:
+            pass
 
-def rename_item():
-    selected = listbox.curselection()
-    if not selected:
+    print("✅ Files organized by extension")
+
+# Delete Large Files
+def delete_large_files(df, threshold_kb):
+    large_files = df[df["Size (KB)"] > threshold_kb]
+
+    for _, row in large_files.iterrows():
+        os.remove(row["Path"])
+
+    print(f"🗑 Deleted {len(large_files)} files larger than {threshold_kb} KB")
+
+# Main Menu
+def main():
+    path = input("Enter directory path: ")
+
+    if not os.path.exists(path):
+        print("❌ Invalid path")
         return
-    old_name = listbox.get(selected)
-    old_path = os.path.join(current_path.get(), old_name)
 
-    new_name = simpledialog.askstring("Rename", "Enter new name:")
-    if new_name:
-        new_path = os.path.join(current_path.get(), new_name)
-        try:
-            os.rename(old_path, new_path)
-            update_listbox(current_path.get())
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
+    df = scan_directory(path)
 
-def create_folder():
-    name = simpledialog.askstring("New Folder", "Folder name:")
-    if name:
-        path = os.path.join(current_path.get(), name)
-        try:
-            os.mkdir(path)
-            update_listbox(current_path.get())
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
+    while True:
+        print("\n📁 File Manager")
+        print("1 ➜ Show Summary")
+        print("2 ➜ File Type Analysis")
+        print("3 ➜ Plot File Distribution")
+        print("4 ➜ Organize Files by Type")
+        print("5 ➜ Delete Large Files")
+        print("6 ➜ Exit")
 
-# Buttons
-btn_frame = tk.Frame(root)
-btn_frame.pack(fill=tk.X)
+        choice = input("Choose option: ")
 
-tk.Button(btn_frame, text="Browse", command=browse_folder).pack(side=tk.LEFT, padx=5)
-tk.Button(btn_frame, text="Open", command=open_item).pack(side=tk.LEFT, padx=5)
-tk.Button(btn_frame, text="Delete", command=delete_item).pack(side=tk.LEFT, padx=5)
-tk.Button(btn_frame, text="Rename", command=rename_item).pack(side=tk.LEFT, padx=5)
-tk.Button(btn_frame, text="New Folder", command=create_folder).pack(side=tk.LEFT, padx=5)
+        if choice == "1":
+            show_summary(df)
+        elif choice == "2":
+            file_type_analysis(df)
+        elif choice == "3":
+            plot_file_types(df)
+        elif choice == "4":
+            organize_files(path, df)
+        elif choice == "5":
+            size = float(input("Delete files larger than (KB): "))
+            delete_large_files(df, size)
+        elif choice == "6":
+            print("👋 Exiting File Manager")
+            break
+        else:
+            print("❌ Invalid choice")
 
-# Initial load
-update_listbox(current_path.get())
-
-root.mainloop()
+main()
